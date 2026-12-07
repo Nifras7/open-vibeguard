@@ -75,7 +75,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/p/vibe-guard
+      url: https://pypi.org/project/open-vibeguard/
     permissions:
       id-token: write
 

@@ -1,6 +1,6 @@
-# VibeGuard (`vibe-guard`)
+# VibeGuard (`open-vibeguard`)
 
-> **Release status:** v0.1.0 (pre-PyPI release; distribution name `vibe-guard`).
+> **Release status:** v0.1.0 (`open-vibeguard` on [PyPI](https://pypi.org/project/open-vibeguard/), CLI command `vibe-guard`).
 
 VibeGuard is a local-first, read-only Python 3.11+ CLI that checks code quality, defensive security, auth, API usage, and test coverage signals in AI-assisted projects. It provides a deterministic, versioned JSON report (`schema_version: "0.1"`) shared across coding agents (Codex, Claude Code, Antigravity), local developers, and CI pipelines.
 
@@ -16,13 +16,13 @@ Or build and install the wheel:
 
 ```bash
 python -m build
-pip install dist/vibe_guard-0.1.0-py3-none-any.whl
+pip install dist/open_vibeguard-0.1.0-py3-none-any.whl
 ```
 
 ### Install from PyPI (available after the first successful upload)
 
 ```bash
-pipx install vibe-guard
+pipx install open-vibeguard
 vibe-guard --help
 vibe-guard scan .
 ```
@@ -209,7 +209,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install vibe-guard
+      - run: pip install open-vibeguard
       - run: vibe-guard scan . --fail-on high
 ```
 
@@ -241,7 +241,7 @@ Run `vibe-guard list-rules` for full metadata and remediation guidance.
 Publishing uses GitHub Actions Trusted Publishing via [.github/workflows/publish.yml](.github/workflows/publish.yml) with no long-lived PyPI API tokens.
 
 1. **Create the pending PyPI Trusted Publisher** on PyPI (`Account -> Publishing -> Add a new pending publisher`):
-   - **PyPI project name:** `vibe-guard` (provisional; subject to availability at registration time)
+   - **PyPI project name:** `open-vibeguard`
    - **GitHub owner:** `Nifras7`
    - **GitHub repository:** `vibeguard`
    - **Workflow filename:** `publish.yml`
@@ -250,10 +250,11 @@ Publishing uses GitHub Actions Trusted Publishing via [.github/workflows/publish
 3. **Publish release `v0.1.0`:** After CI checks pass on `main`, create and publish GitHub Release `v0.1.0` (matching `version = "0.1.0"` in `pyproject.toml`).
 4. **Verify upload & public install:** Confirm the `build` and `publish` jobs succeed in GitHub Actions, then smoke-test in a clean shell:
    ```bash
-   pipx install vibe-guard
+   pipx install open-vibeguard
    vibe-guard --help
    vibe-guard scan .
    ```
+   Project URL: https://pypi.org/project/open-vibeguard/
 
 ## License
 

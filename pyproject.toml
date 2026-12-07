@@ -3,7 +3,7 @@ requires = ["setuptools>=77.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "vibe-guard"
+name = "open-vibeguard"
 version = "0.1.0"
 description = "Local-first static scanner and changed-code review gate for AI-assisted codebases"
 readme = "README.md"
