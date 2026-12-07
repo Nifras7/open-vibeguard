@@ -13,6 +13,10 @@ def test_cli_exit_codes_and_filtering(tmp_path: Path) -> None:
         'app.use(cors());\nconst x = eval("1+1");\n',
         encoding="utf-8",
     )
+    (proj / "app.test.js").write_text(
+        "test('handles error', () => { expect(() => { throw new Error('bad'); }).toThrow(); });\n",
+        encoding="utf-8",
+    )
     out_dir = tmp_path / "out"
 
     # High finding present -> exit 1 with default --fail-on high
