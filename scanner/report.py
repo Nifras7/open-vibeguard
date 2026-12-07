@@ -5,13 +5,24 @@ from datetime import datetime, timezone
 import json
 
 from scanner.models import SEVERITY_RANK, Finding
+from scanner.rules import get_rule_definition
+from scanner.stacks import CoverageInfo
+
+SCHEMA_VERSION = "0.1"
 
 
 def sort_findings(findings: list[Finding]) -> list[Finding]:
-    """Sort findings by severity (high -> medium -> low), then area, file, and line."""
+    """Sort findings deterministically by severity, area, file, line, rule_id, and message."""
     return sorted(
         findings,
-        key=lambda f: (SEVERITY_RANK.get(f.severity, 99), f.area, f.file, f.line, f.rule_id),
+        key=lambda f: (
+            SEVERITY_RANK.get(f.severity, 99),
+            f.area,
+            f.file,
+            f.line,
+            f.rule_id,
+            f.message,
+        ),
     )
 
 
@@ -46,10 +57,32 @@ def build_summary(findings: list[Finding], target: str, scan_date: str | None = 
     }
 
 
-def render_markdown(findings: list[Finding], target: str, scan_date: str | None = None) -> str:
+def _coverage_dict(coverage: CoverageInfo | None) -> dict:
+    if coverage is None:
+        return {
+            "detected_stacks": ["repo"],
+            "active_packs": ["repo"],
+            "skipped_packs": [],
+            "disabled_rules": [],
+        }
+    return {
+        "detected_stacks": list(coverage.detected_stacks),
+        "active_packs": list(coverage.active_packs),
+        "skipped_packs": list(coverage.skipped_packs),
+        "disabled_rules": list(coverage.disabled_rules),
+    }
+
+
+def render_markdown(
+    findings: list[Finding],
+    target: str,
+    scan_date: str | None = None,
+    coverage: CoverageInfo | None = None,
+) -> str:
     """Render findings and summary as a Markdown report."""
-    ordered = sort_findings(findings)
+    ordered = sort_findings([f.redacted() for f in findings])
     summary = build_summary(ordered, target, scan_date)
+    cov = _coverage_dict(coverage)
 
     lines: list[str] = [
         "# Vibe-Guard Scan Report",
@@ -58,16 +91,33 @@ def render_markdown(findings: list[Finding], target: str, scan_date: str | None 
         f"- **Scan Date:** {summary['scan_date']}",
         f"- **Score:** {summary['score']}/100",
         f"- **Total Findings:** {summary['total_findings']}",
+        f"- **Active Packs:** {', '.join(cov['active_packs']) or 'none'}",
         "",
-        "## Summary by Severity",
+        "## Coverage",
         "",
-        f"- **High:** {summary['by_severity']['high']}",
-        f"- **Medium:** {summary['by_severity']['medium']}",
-        f"- **Low:** {summary['by_severity']['low']}",
-        "",
-        "## Summary by Area",
-        "",
+        f"- **Detected Stacks:** {', '.join(cov['detected_stacks']) or 'none'}",
+        f"- **Active Packs:** {', '.join(cov['active_packs']) or 'none'}",
     ]
+
+    if cov["skipped_packs"]:
+        for skipped in cov["skipped_packs"]:
+            lines.append(f"- **Skipped Pack `{skipped['pack']}`:** {skipped['reason']}")
+    if cov["disabled_rules"]:
+        lines.append(f"- **Disabled Rules:** {', '.join(cov['disabled_rules'])}")
+
+    lines.extend(
+        [
+            "",
+            "## Summary by Severity",
+            "",
+            f"- **High:** {summary['by_severity']['high']}",
+            f"- **Medium:** {summary['by_severity']['medium']}",
+            f"- **Low:** {summary['by_severity']['low']}",
+            "",
+            "## Summary by Area",
+            "",
+        ]
+    )
 
     if summary["by_area"]:
         for area, count in summary["by_area"].items():
@@ -91,8 +141,9 @@ def render_markdown(findings: list[Finding], target: str, scan_date: str | None 
         lines.append(f"### {area}")
         lines.append("")
         for f in grouped[area]:
+            kind = " [heuristic]" if f.heuristic else ""
             lines.append(
-                f"- **[{f.rule_id}] ({f.severity.upper()})** `{f.file}:{f.line}` — {f.message}"
+                f"- **[{f.rule_id}] ({f.severity.upper()}){kind}** `{f.file}:{f.line}` — {f.message}"
             )
             lines.append(f"  - **Fix:** {f.suggested_fix}")
         lines.append("")
@@ -100,27 +151,54 @@ def render_markdown(findings: list[Finding], target: str, scan_date: str | None 
     return "\n".join(lines)
 
 
-def render_json(findings: list[Finding], target: str, scan_date: str | None = None) -> str:
+def render_json(
+    findings: list[Finding],
+    target: str,
+    scan_date: str | None = None,
+    coverage: CoverageInfo | None = None,
+) -> str:
     """Render findings and summary as a formatted JSON string."""
-    ordered = sort_findings(findings)
+    ordered = sort_findings([f.redacted() for f in findings])
+    serialized = []
+    for f in ordered:
+        rule_def = get_rule_definition(f.rule_id)
+        serialized.append(
+            f.to_dict(
+                title=rule_def.title if rule_def else None,
+                remediation=rule_def.remediation if rule_def else None,
+            )
+        )
     payload = {
+        "schema_version": SCHEMA_VERSION,
         "summary": build_summary(ordered, target, scan_date),
-        "findings": [f.to_dict() for f in ordered],
+        "coverage": _coverage_dict(coverage),
+        "findings": serialized,
     }
     return json.dumps(payload, indent=2) + "\n"
 
 
-def render_terminal_summary(findings: list[Finding], target: str) -> str:
+def render_terminal_summary(
+    findings: list[Finding],
+    target: str,
+    coverage: CoverageInfo | None = None,
+) -> str:
     """Render a concise terminal summary table."""
-    ordered = sort_findings(findings)
+    ordered = sort_findings([f.redacted() for f in findings])
     summary = build_summary(ordered, target)
     sev = summary["by_severity"]
+    cov = _coverage_dict(coverage)
 
     lines = [
         f"vibe-guard scan: {target}",
-        f"Score: {summary['score']}/100 | Total: {summary['total_findings']} "
-        f"(high: {sev['high']}, medium: {sev['medium']}, low: {sev['low']})",
+        f"Active packs: {', '.join(cov['active_packs']) or 'none'}",
     ]
+    if cov["skipped_packs"]:
+        skipped_str = "; ".join(f"{s['pack']} ({s['reason']})" for s in cov["skipped_packs"])
+        lines.append(f"Skipped packs: {skipped_str}")
+    lines.append(
+        f"Score: {summary['score']}/100 | Total: {summary['total_findings']} "
+        f"(high: {sev['high']}, medium: {sev['medium']}, low: {sev['low']})"
+    )
     if summary["by_area"]:
         lines.append("-" * 60)
         lines.append(f"{'AREA':<14} {'HIGH':>6} {'MED':>6} {'LOW':>6} {'TOTAL':>7}")

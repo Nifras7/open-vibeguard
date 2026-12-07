@@ -1,5 +1,6 @@
 """File discovery and safe read utilities for vibe-guard."""
 
+from fnmatch import fnmatch
 from pathlib import Path
 import re
 
@@ -23,11 +24,23 @@ REACT_EXTS: frozenset[str] = frozenset({".jsx", ".tsx", ".js", ".ts"})
 _TEST_FILE_RE = re.compile(r"\.(?:test|spec)\.(?:js|jsx|ts|tsx|mjs|cjs)$", re.IGNORECASE)
 
 
+def _matches_any(rel_posix: str, patterns: tuple[str, ...] | list[str]) -> bool:
+    for pattern in patterns:
+        norm = pattern.replace("\\", "/").lstrip("./")
+        if fnmatch(rel_posix, norm):
+            return True
+        if norm.endswith("/**") and rel_posix.startswith(norm[:-3]):
+            return True
+    return False
+
+
 def iter_files(
     root: Path,
     extensions: frozenset[str] | set[str] | None = None,
+    include: tuple[str, ...] | list[str] = (),
+    exclude: tuple[str, ...] | list[str] = (),
 ) -> list[Path]:
-    """Return sorted files under root, skipping excluded directories."""
+    """Return sorted files under root, skipping excluded directories and globs."""
     if not root.exists():
         return []
     if root.is_file():
@@ -39,8 +52,14 @@ def iter_files(
     for path in root.rglob("*"):
         if not path.is_file():
             continue
-        rel_parts = path.relative_to(root).parts
+        rel = path.relative_to(root)
+        rel_parts = rel.parts
         if any(part in SKIP_DIRS for part in rel_parts[:-1]):
+            continue
+        rel_posix = rel.as_posix()
+        if include and not _matches_any(rel_posix, include):
+            continue
+        if exclude and _matches_any(rel_posix, exclude):
             continue
         if extensions is not None and path.suffix.lower() not in extensions:
             continue

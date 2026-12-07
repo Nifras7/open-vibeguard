@@ -1,125 +1,155 @@
-# vibe-guard
+# VibeGuard (`vibe-guard`)
 
-A read-only Python 3.11+ static CLI scanner that detects common issues in AI-generated React + Express (JS/TS) projects using fast regex and line-based heuristics.
+> **Release status:** v0.1.0 (pre-PyPI release; distribution name `vibe-guard`).
 
-## Project Structure
+VibeGuard is a local-first, read-only Python 3.11+ CLI that checks code quality, defensive security, auth, API usage, and test coverage signals in AI-assisted projects. It provides a deterministic, versioned JSON report (`schema_version: "0.1"`) shared across coding agents (Codex, Claude Code, Antigravity), local developers, and CI pipelines.
 
-- `scanner/` — Core CLI, file walker, report renderer, and 5 detectors (`security`, `api_calls`, `auth`, `testing`, `design`)
-- `tests/` — `pytest` unit tests for each detector, CLI, reporting, and sample recall
-- `samples/bad-app/` — Deliberately flawed React + Express app (`EXPECTED.md` lists all 23 planted rules)
-- `samples/clean-app/` — Clean reference implementation of the same app
+## Five-Minute Quickstart
 
-## Requirements & Installation
-
-- **Python:** 3.11+ (uses standard library only for the scanner)
-- **Tests:** `pytest`
-
-Install in editable mode:
+### Install locally (before PyPI publication)
 
 ```bash
 pip install -e .
 ```
 
-Or run directly without installation using Python's standard library:
+Or build and install the wheel:
 
 ```bash
-python -m scanner.cli scan <path>
+python -m build
+pip install dist/vibe_guard-0.1.0-py3-none-any.whl
 ```
 
-## Usage
+After registry publication, users will be able to install with:
 
 ```bash
-vibe-guard scan <path> [--format md|json|both] [--out DIR] [--min-severity low|medium|high] [--fail-on low|medium|high]
+pip install vibe-guard
 ```
 
-- `--format`: `md` (default), `json`, or `both`
-- `--out`: Output directory for `vibe-guard-report.md` / `vibe-guard-report.json` (default: `.`)
-- `--min-severity`: Filter findings below `low` (default), `medium`, or `high`
-- `--fail-on`: Exit with code `1` if any finding meets or exceeds this severity (default: `high`), otherwise `0`
-
-Run the test suite:
+### Run your first scan
 
 ```bash
-pytest -v
+# 1. Create a default vibeguard.toml (safe & idempotent)
+vibe-guard init .
+
+# 2. Scan the current repository
+vibe-guard scan .
+
+# 3. Emit agent-ready JSON to stdout
+vibe-guard scan . --format json --stdout
 ```
 
-## Rules (5 Areas, 23 Rules)
+## Supported Stacks & Coverage Reporting
 
-### Security (`scanner/detectors/security.py`)
+VibeGuard detects applicable stacks from manifests (`package.json`) and source files, and reports **active packs** alongside **skipped packs** and reasons in every report:
 
-| Rule ID | Severity | Description |
+| Pack | Trigger Signals | Included Rules |
 | --- | --- | --- |
-| `SEC001` | high | Hardcoded secrets (AWS `AKIA...`, `sk-...` keys, or credential string literals; ignores `process.env`, placeholders, and tests) |
-| `SEC002` | high | `eval(...)` or `new Function(...)` dynamic code execution |
-| `SEC003` | high | SQL built via string concatenation or template interpolation inside `query`/`execute`/`raw` calls |
-| `SEC004` | medium | CORS wildcard origin `"*"` or bare `cors()` with no options |
-| `SEC005` | high | TLS verification disabled (`rejectUnauthorized: false`, `NODE_TLS_REJECT_UNAUTHORIZED=0`) |
-| `SEC006` | medium | `.env` file present but not listed in `.gitignore` |
+| `repo` | Always active on any repository | `SEC006` |
+| `js-ts` | `.js`, `.jsx`, `.ts`, `.tsx`, `.mjs`, `.cjs`, or `package.json` | `SEC001`–`SEC005`, `API002`–`API004`, `API006`, `TEST001`–`TEST003`, `DES001` |
+| `react` | `react`/`react-dom`/`next` in `package.json`, `.jsx`/`.tsx` files, or React imports | `API001`, `API005` |
+| `express` | `express` in `package.json`, Express imports, or `app`/`router` route definitions | `AUTH001`–`AUTH005`, `DES002`, `DES003` |
 
-### API Usage (`scanner/detectors/api_calls.py`)
+In mixed or non-JS repositories, unrelated stack packs are automatically skipped and listed under `coverage.skipped_packs` with an explanation.
 
-| Rule ID | Severity | Description |
-| --- | --- | --- |
-| `API001` | medium | `fetch`/`axios` call directly inside a React component file |
-| `API002` | medium | External call with no timeout (`axios` without `timeout`, `fetch` without `AbortController`/`signal`) |
-| `API003` | medium | External call with no `try/catch` or `.catch()` error handling |
-| `API004` | medium | External call inside a loop (`for`, `while`, `.map`, `.forEach`) |
-| `API005` | high | `useEffect` calling an API with no dependency array |
-| `API006` | low | File performs external API calls with no retry/backoff logic anywhere in the file |
+## CLI Commands
 
-### Auth (`scanner/detectors/auth.py`)
+- `vibe-guard --version` — Print the installed version.
+- `vibe-guard scan [path]` (default `.`)
+  - `--format md|json|both` (default: `md`)
+  - `--out DIR` (default: `.`)
+  - `--stdout` — Write the single `md` or `json` report to stdout (diagnostics go to stderr)
+  - `--min-severity low|medium|high` — Filter reported findings
+  - `--fail-on low|medium|high` — Exit `1` if any finding meets or exceeds this severity (default: `high`)
+  - `--custom-rule RULE_ID` — Enable an installed custom rule by ID (repeatable)
+- `vibe-guard init [path]` — Create `vibeguard.toml` if absent (never overwrites an existing file).
+- `vibe-guard list-rules [--pack PACK] [--format text|json]` — List all registered rules.
+- `vibe-guard agent-guide <codex|claude|antigravity|generic>` — Print copy-ready agent instructions (print-only).
 
-| Rule ID | Severity | Description |
-| --- | --- | --- |
-| `AUTH001` | high | Express routes without auth middleware (excluding `/login`, `/register`, `/health`, `/public`, `/static`) |
-| `AUTH002` | high | Route with `:id` parameter fetching by ID without ownership check (`req.user`/`req.userId`/`res.locals.user`) |
-| `AUTH003` | high | Plaintext password storage or comparison without `bcrypt`, `argon2`, or `scrypt` in the file |
-| `AUTH004` | medium | `jwt.sign()` called without `expiresIn` |
-| `AUTH005` | high | Hardcoded JWT secret |
+## Configuration (`vibeguard.toml`)
 
-### Testing (`scanner/detectors/testing.py`)
+Explicit CLI flags override `vibeguard.toml`, which overrides built-in defaults:
 
-| Rule ID | Severity | Description |
-| --- | --- | --- |
-| `TEST001` | medium | Source or route file with no matching `*.test.*` or `*.spec.*` file |
-| `TEST002` | low | Test file with no failure or edge-case assertions (`toThrow`, `rejects`, `4xx`/`5xx`, `"error"`, `"invalid"`) |
-| `TEST003` | medium | Missing working `"test"` script in `package.json` |
-
-### Design (`scanner/detectors/design.py`)
-
-| Rule ID | Severity | Description |
-| --- | --- | --- |
-| `DES001` | low | Source file exceeds 300 lines |
-| `DES002` | medium | Database/query calls directly inside route handler files without a service or repository layer |
-| `DES003` | low | More than 10 routes defined in a single file |
-
-## Example Report Excerpt (`samples/bad-app`)
-
-```markdown
-# Vibe-Guard Scan Report
-
-- **Target:** `samples\bad-app`
-- **Scan Date:** 2026-12-07 17:11:27 UTC
-- **Score:** 0/100
-- **Total Findings:** 38
-
-## Summary by Severity
-
-- **High:** 20
-- **Medium:** 14
-- **Low:** 4
-
-### api_calls
-
-- **[API005] (HIGH)** `client/src/Dashboard.jsx:7` — useEffect performs an API call without a dependency array (risks infinite request loop).
-  - **Fix:** Add a dependency array as the second argument to useEffect (e.g., useEffect(() => { ... }, [])).
-- **[API001] (MEDIUM)** `client/src/Dashboard.jsx:8` — Direct fetch/axios call inside a React component file.
-  - **Fix:** Move the API call into a dedicated service/API module or custom hook.
+```toml
+fail_on = "high"          # "low" | "medium" | "high"
+min_severity = "low"      # "low" | "medium" | "high"
+include = []              # e.g. ["src/**", "server/**"]
+exclude = []              # e.g. ["legacy/**"]
+enabled_packs = []        # empty = auto-detect; or ["repo", "js-ts", "react", "express"]
+disabled_rules = []       # e.g. ["DES001", "API006"]
+custom_rules = []         # installed custom rule IDs, e.g. ["CUSTOM001"]
 ```
 
-## Limitations & False Positives / Negatives
+## Coding Agent Integration
 
-- **Regex and line-based heuristics (no AST):** `vibe-guard` does not parse JS/TS into an AST or perform cross-file data-flow/taint analysis. Multi-line expressions, wrapped helpers, or aliased functions may be missed (false negatives).
-- **Middleware & wrapper conventions:** `AUTH001` and `DES002` look for common naming patterns (`auth`, `requireAuth`, `service`, `repository`). Non-standard middleware names or custom wrapper modules can trigger false positives.
-- **Test file matching:** `TEST001` matches by file stem (`orders.js` -> `orders.test.js`); integration tests covering multiple modules under a different filename will still flag individual files.
-- **Multi-line comments & string literals:** Only single-line `//` and leading `*` / `/*` lines are skipped; patterns inside multi-line block comments or template strings may still match.
+Print copy-ready instructions for your tool:
+
+- **Codex:** `vibe-guard agent-guide codex` → paste into `AGENTS.md`
+- **Claude Code:** `vibe-guard agent-guide claude` → paste into `CLAUDE.md`
+- **Antigravity:** `vibe-guard agent-guide antigravity` → paste into workspace/custom instructions
+- **Generic:** `vibe-guard agent-guide generic` → paste into any terminal-capable agent prompt
+
+All presets use the same command (`vibe-guard scan . --format json --stdout`) and ask the agent to confirm heuristic findings against source before editing.
+
+## Interpreting Heuristic Findings
+
+Every built-in finding is marked `"heuristic": true` in JSON and `[heuristic]` in Markdown. VibeGuard uses regex and line-based static inspection (no AST or runtime execution), so findings are **signals to verify against the source**, not guaranteed proofs. Potential credential values are automatically redacted in finding text and diagnostics.
+
+## Example Scan Output
+
+```text
+vibe-guard scan: samples\bad-app
+Active packs: repo, js-ts, react, express
+Score: 0/100 | Total: 38 (high: 20, medium: 14, low: 4)
+------------------------------------------------------------
+AREA             HIGH    MED    LOW   TOTAL
+------------------------------------------------------------
+api_calls           1      7      1       9
+auth               14      1      0      15
+design              0      1      2       3
+security            5      2      0       7
+testing             0      3      1       4
+------------------------------------------------------------
+```
+
+## CI Gate (Copy-Paste for Consumer Repos)
+
+```yaml
+name: VibeGuard Check
+on: [pull_request]
+jobs:
+  vibeguard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install vibe-guard
+      - run: vibe-guard scan . --fail-on high
+```
+
+## Custom Rule Authoring
+
+Custom rules must be **installed as a Python package** registering a `vibeguard.rules` entry point and **explicitly enabled** via `custom_rules` in `vibeguard.toml` or `--custom-rule`. Scanning a repository never imports `.py` files from the scanned target or installs dependencies automatically.
+
+See [examples/custom_rule_example/](examples/custom_rule_example/) for a complete minimal package using `CustomRule`.
+
+## Rules Reference (23 Built-in Rules)
+
+- **Security (`SEC001`–`SEC006`):** Hardcoded secrets, `eval`/`new Function`, SQL string concatenation/interpolation, wildcard/bare CORS, disabled TLS verification, unignored `.env`
+- **API Usage (`API001`–`API006`):** Direct `fetch`/`axios` in React components, missing timeout, missing error handling, calls inside loops, `useEffect` without dependency array, missing retry/backoff
+- **Auth (`AUTH001`–`AUTH005`):** Missing route auth middleware, `:id` routes missing ownership check, plaintext passwords, `jwt.sign` without `expiresIn`, hardcoded JWT secret
+- **Testing (`TEST001`–`TEST003`):** Source file missing test file, test file missing failure/edge assertions, missing `"test"` script in `package.json`
+- **Design (`DES001`–`DES003`):** File > 300 lines, DB queries in route file without service/repository layer, > 10 routes in one file
+
+Run `vibe-guard list-rules` for full metadata and remediation guidance.
+
+## Limitations
+
+- Regex and line-based heuristics only (no JS/TS AST or cross-file taint tracking).
+- Non-standard auth middleware or repository layer names may cause false positives on `AUTH001` / `DES002`.
+- `TEST001` matches tests by filename stem (`foo.js` -> `foo.test.js`).
+
+## License
+
+No `LICENSE` file is currently present in the repository. **Release decision for maintainer:** select and add an open-source license before publishing (recommended: `Apache-2.0`).

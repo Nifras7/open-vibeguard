@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  test-and-smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install build and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest build
+
+      - name: Run unit and recall tests
+        run: pytest -v
+
+      - name: Build wheel and sdist
+        run: python -m build
+
+      - name: Smoke-test installed CLI outside source tree
+        shell: bash
+        run: |
+          python -m venv .smoke-venv
+          if [ -f .smoke-venv/Scripts/activate ]; then
+            source .smoke-venv/Scripts/activate
+          else
+            source .smoke-venv/bin/activate
+          fi
+          pip install dist/*.whl
+          cd /tmp || cd "$RUNNER_TEMP"
+          vibe-guard --version
+          vibe-guard list-rules
+          vibe-guard agent-guide codex >/dev/null
+          vibe-guard scan "${{ github.workspace }}/samples/clean-app" --fail-on high
