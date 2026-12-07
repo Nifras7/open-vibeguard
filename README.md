@@ -62,8 +62,21 @@ In mixed or non-JS repositories, unrelated stack packs are automatically skipped
   - `--fail-on low|medium|high` — Exit `1` if any finding meets or exceeds this severity (default: `high`)
   - `--custom-rule RULE_ID` — Enable an installed custom rule by ID (repeatable)
 - `vibe-guard init [path]` — Create `vibeguard.toml` if absent (never overwrites an existing file).
+- `vibe-guard review [path]` (default `.`) — Compare the current working tree (staged, unstaged, and eligible untracked files) against the merge base with `--base <git-ref>` (default: `main`).
+  - `--base REF` — Branch, tag, or commit SHA (default: `main`)
+  - `--format md|json|both` (default: `md`)
+  - `--out DIR` (default: `.`, writes `vibe-guard-review.md` / `vibe-guard-review.json`)
+  - `--stdout` — Write the single `md` or `json` review report to stdout
+  - `--min-severity low|medium|high` — Filter reported findings
+  - `--fail-on low|medium|high` — Exit `1` only if any **new** finding meets or exceeds this severity (overrides `vibeguard.toml`; default: `high`)
 - `vibe-guard list-rules [--pack PACK] [--format text|json]` — List all registered rules.
 - `vibe-guard agent-guide <codex|claude|antigravity|generic>` — Print copy-ready agent instructions (print-only).
+
+### Exit Codes
+
+- `0`: Gate passed (no findings—or for `review`, no **new** findings—at or above `--fail-on`).
+- `1`: Gate failed (findings—or for `review`, **new** findings—at or above `--fail-on`).
+- `2`: Configuration error (`vibeguard.toml`), missing git ref / shallow history without merge base, or invalid CLI usage.
 
 ## Configuration (`vibeguard.toml`)
 
@@ -89,6 +102,76 @@ Print copy-ready instructions for your tool:
 - **Generic:** `vibe-guard agent-guide generic` → paste into any terminal-capable agent prompt
 
 All presets use the same command (`vibe-guard scan . --format json --stdout`) and ask the agent to confirm heuristic findings against source before editing.
+
+### Copy-Ready Changed-Code Review Snippet (Codex / Claude Code / Antigravity)
+
+Paste this into `AGENTS.md`, `CLAUDE.md`, or your agent's workspace instructions to gate changes against `main`:
+
+```markdown
+## Changed-Code Review (VibeGuard)
+
+After editing code, run:
+
+    vibe-guard review . --base main --format json --stdout
+
+1. Inspect all `"status": "new"` findings and confirm each one against the source code.
+2. Fix confirmed issues within the requested scope.
+3. Rerun `vibe-guard review . --base main --format json --stdout` and the project's relevant tests.
+4. Summarize any remaining findings and distinguish verified issues from heuristic signals (`"heuristic": true`).
+```
+
+## Reproducible Green → Red → Green Demo
+
+Run this in any disposable Git repository to see an existing high-severity backlog pass, a newly introduced `API005` finding fail, and a focused fix restore a passing gate:
+
+```bash
+mkdir vibeguard-demo && cd vibeguard-demo
+git init -b main
+
+# 1. GREEN (baseline commit with one existing high-severity finding: SEC002)
+cat > app.js << 'EOF'
+export function calc(x) { return eval(x); }
+EOF
+cat > app.test.js << 'EOF'
+test("handles error", () => { expect(() => { throw new Error("bad"); }).toThrow(); });
+EOF
+git add app.js app.test.js && git commit -m "Baseline with existing SEC002"
+
+# Review against main at threshold high -> PASS (exit 0, 1 existing, 0 new)
+vibe-guard review . --base main --fail-on high
+
+# 2. RED (introduce a new React API005 finding in a feature branch)
+git checkout -b feat/dashboard
+cat > Dashboard.jsx << 'EOF'
+import React, { useEffect } from "react";
+export function Dashboard() {
+  useEffect(() => {
+    fetch("/api/orders");
+  });
+  return <div />;
+}
+EOF
+cat > Dashboard.test.jsx << 'EOF'
+test("handles error", () => { expect("error").toBe("error"); });
+EOF
+
+# Review against main -> FAIL (exit 1, API005 reported as NEW with remediation & verification)
+vibe-guard review . --base main --fail-on high
+
+# 3. GREEN (fix API005 by adding dependency array [])
+cat > Dashboard.jsx << 'EOF'
+import React, { useEffect } from "react";
+export function Dashboard() {
+  useEffect(() => {
+    fetch("/api/orders");
+  }, []);
+  return <div />;
+}
+EOF
+
+# Rerun review -> PASS (exit 0, 0 new, original SEC002 backlog still visible)
+vibe-guard review . --base main --fail-on high
+```
 
 ## Interpreting Heuristic Findings
 
@@ -149,6 +232,7 @@ Run `vibe-guard list-rules` for full metadata and remediation guidance.
 - Regex and line-based heuristics only (no JS/TS AST or cross-file taint tracking).
 - Non-standard auth middleware or repository layer names may cause false positives on `AUTH001` / `DES002`.
 - `TEST001` matches tests by filename stem (`foo.js` -> `foo.test.js`).
+- **Changed-code review matching:** `vibe-guard review` pairs baseline and working-tree findings by `(rule_id, canonical_path, line_snippet)` with a `(rule_id, canonical_path)` fallback. If a line is substantially rewritten *and* its file is renamed without Git rename detection (`git diff -M`), an existing finding may be classified as `resolved` + `new`. Shallow clones without the merge base cannot be reviewed until history is fetched (`fetch-depth: 0`).
 
 ## License
 

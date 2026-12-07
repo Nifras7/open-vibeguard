@@ -15,9 +15,13 @@ from scanner.report import (
     filter_findings,
     render_json,
     render_markdown,
+    render_review_json,
+    render_review_markdown,
+    render_review_terminal_summary,
     render_terminal_summary,
     sort_findings,
 )
+from scanner.review import ReviewError, run_review
 from scanner.rules import ALL_PACKS, BUILTIN_RULES
 
 
@@ -71,6 +75,57 @@ def build_parser() -> argparse.ArgumentParser:
         help="Exit with code 1 if any finding is at or above this severity (overrides vibeguard.toml; default: high)",
     )
     scan_parser.add_argument(
+        "--custom-rule",
+        action="append",
+        default=[],
+        help="Explicitly enable an installed custom rule ID (repeatable)",
+    )
+
+    # review
+    review_parser = subparsers.add_parser(
+        "review",
+        help="Review changed code against a git base ref (default: . against main)",
+    )
+    review_parser.add_argument(
+        "path",
+        nargs="?",
+        default=".",
+        help="Path to the project directory to review (default: .)",
+    )
+    review_parser.add_argument(
+        "--base",
+        default="main",
+        help="Base git ref (branch, tag, or commit SHA) to compare against (default: main)",
+    )
+    review_parser.add_argument(
+        "--format",
+        choices=["md", "json", "both"],
+        default="md",
+        help="Report format to write or print (default: md)",
+    )
+    review_parser.add_argument(
+        "--out",
+        default=".",
+        help="Output directory for generated review reports (default: current directory)",
+    )
+    review_parser.add_argument(
+        "--stdout",
+        action="store_true",
+        help="Print the review report directly to stdout instead of writing files",
+    )
+    review_parser.add_argument(
+        "--min-severity",
+        choices=["low", "medium", "high"],
+        default=None,
+        help="Minimum severity to include (overrides vibeguard.toml; default: low)",
+    )
+    review_parser.add_argument(
+        "--fail-on",
+        choices=["low", "medium", "high"],
+        default=None,
+        help="Exit with code 1 if any NEW finding is at or above this severity (overrides vibeguard.toml; default: high)",
+    )
+    review_parser.add_argument(
         "--custom-rule",
         action="append",
         default=[],
@@ -178,6 +233,71 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     return 1 if has_failure else 0
 
 
+def _cmd_review(args: argparse.Namespace) -> int:
+    target = Path(args.path).resolve()
+    if not target.exists():
+        print(f"Error: path does not exist: {args.path}", file=sys.stderr)
+        return 2
+
+    if args.stdout and args.format == "both":
+        print(
+            "Error: --stdout cannot be combined with --format both; choose md or json.",
+            file=sys.stderr,
+        )
+        return 2
+
+    try:
+        config = load_config(target)
+    except ConfigError as exc:
+        print(f"Configuration error: {exc}", file=sys.stderr)
+        return 2
+
+    try:
+        result = run_review(
+            target,
+            base_ref=args.base,
+            config=config,
+            fail_on=args.fail_on,
+            min_severity=args.min_severity,
+            extra_custom_rules=args.custom_rule,
+        )
+    except ReviewError as exc:
+        print(f"Review error: {exc}", file=sys.stderr)
+        return 2
+
+    # Preserve user-provided path label
+    result = type(result)(
+        target=str(Path(args.path)),
+        base_ref=result.base_ref,
+        merge_base=result.merge_base,
+        fail_on=result.fail_on,
+        gate_passed=result.gate_passed,
+        coverage=result.coverage,
+        findings=result.findings,
+    )
+
+    if args.stdout:
+        if args.format == "json":
+            sys.stdout.write(render_review_json(result))
+        else:
+            sys.stdout.write(render_review_markdown(result))
+    else:
+        out_dir = Path(args.out)
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+        if args.format in {"md", "both"}:
+            md_path = out_dir / "vibe-guard-review.md"
+            md_path.write_text(render_review_markdown(result), encoding="utf-8")
+
+        if args.format in {"json", "both"}:
+            json_path = out_dir / "vibe-guard-review.json"
+            json_path.write_text(render_review_json(result), encoding="utf-8")
+
+        print(render_review_terminal_summary(result))
+
+    return 0 if result.gate_passed else 1
+
+
 def _cmd_init(args: argparse.Namespace) -> int:
     target = Path(args.path).resolve()
     if not target.exists() or not target.is_dir():
@@ -232,6 +352,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "scan":
         return _cmd_scan(args)
+    if args.command == "review":
+        return _cmd_review(args)
     if args.command == "init":
         return _cmd_init(args)
     if args.command == "list-rules":
