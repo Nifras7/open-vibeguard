@@ -1,46 +1,82 @@
-# VibeGuard (`open-vibeguard`)
+# VibeGuard
 
-> **Release status:** v0.1.0 (`open-vibeguard` on [PyPI](https://pypi.org/project/open-vibeguard/), CLI command `vibe-guard`).
+**Review AI-assisted code changes before they merge.**
 
-VibeGuard is a local-first, read-only Python 3.11+ CLI that checks code quality, defensive security, auth, API usage, and test coverage signals in AI-assisted projects. It provides a deterministic, versioned JSON report (`schema_version: "0.1"`) shared across coding agents (Codex, Claude Code, Antigravity), local developers, and CI pipelines.
+[![PyPI](https://img.shields.io/pypi/v/open-vibeguard)](https://pypi.org/project/open-vibeguard/)
+[![Python](https://img.shields.io/pypi/pyversions/open-vibeguard)](https://pypi.org/project/open-vibeguard/)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-## Five-Minute Quickstart
+VibeGuard is a local-first CLI that flags code quality, security, and testing issues. Scan a repository for an overview, or review a change against a Git baseline and fail CI when it introduces a finding above your chosen severity threshold. Built-in coverage focuses on JavaScript, TypeScript, React, and Express.
 
-### Install locally (before PyPI publication)
+[Quickstart](#quickstart) · [Coding agents](#coding-agents) · [GitHub Actions](#github-actions) · [Command reference](#command-reference)
 
-```bash
-pip install -e .
-```
+## Quickstart
 
-Or build and install the wheel:
-
-```bash
-python -m build
-pip install dist/open_vibeguard-0.1.0-py3-none-any.whl
-```
-
-### Install from PyPI (available after the first successful upload)
+Requires Python 3.11+. Changed-code review also requires Git and access to the base ref.
 
 ```bash
 pipx install open-vibeguard
-vibe-guard --help
-vibe-guard scan .
+vibe-guard scan . --stdout
+vibe-guard review . --base main --fail-on high --stdout
 ```
 
-### Run your first scan
+Run the scan and review from the project you want to check. Use your target branch, tag, or commit SHA in place of `main` when needed. Run `vibe-guard init .` to create a project config.
+
+### How the review gate behaves
+
+| Change under review | Exit code at `--fail-on high` |
+| --- | --- |
+| An existing high-severity finding is still present | `0` |
+| The change introduces a high-severity finding | `1` |
+| You fix the new finding while the existing one remains | `0` |
+
+[Try the reproducible demo](#reproducible-demo). Findings are based on static heuristics and should be checked against the source.
+
+## Coding agents
+
+| Tool | Generate instructions | Where to paste them |
+| --- | --- | --- |
+| Codex | `vibe-guard agent-guide codex` | `AGENTS.md` |
+| Claude Code | `vibe-guard agent-guide claude` | `CLAUDE.md` |
+| Antigravity | `vibe-guard agent-guide antigravity` | Workspace instructions |
+| Other terminal-capable agents | `vibe-guard agent-guide generic` | Agent prompt or project instructions |
+
+For a review loop, ask your agent to run the command below, verify new findings against the source, fix confirmed issues within scope, and rerun the review and relevant tests.
 
 ```bash
-# 1. Create a default vibeguard.toml (safe & idempotent)
-vibe-guard init .
-
-# 2. Scan the current repository
-vibe-guard scan .
-
-# 3. Emit agent-ready JSON to stdout
-vibe-guard scan . --format json --stdout
+vibe-guard review . --base main --format json --stdout
 ```
 
-## Supported Stacks & Coverage Reporting
+## GitHub Actions
+
+Add this to `.github/workflows/vibeguard.yml` to gate newly introduced high-severity findings on pull requests. The checkout uses the PR head and fetches the history needed to find the merge base.
+
+```yaml
+name: VibeGuard
+on: [pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install open-vibeguard==0.1.0
+      - name: Review changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: vibe-guard review . --base "$BASE_SHA" --fail-on high --stdout
+```
+
+## Coverage
 
 VibeGuard detects applicable stacks from manifests (`package.json`) and source files, and reports **active packs** alongside **skipped packs** and reasons in every report:
 
@@ -53,32 +89,17 @@ VibeGuard detects applicable stacks from manifests (`package.json`) and source f
 
 In mixed or non-JS repositories, unrelated stack packs are automatically skipped and listed under `coverage.skipped_packs` with an explanation.
 
-## CLI Commands
+## Command reference
 
-- `vibe-guard --version` — Print the installed version.
-- `vibe-guard scan [path]` (default `.`)
-  - `--format md|json|both` (default: `md`)
-  - `--out DIR` (default: `.`)
-  - `--stdout` — Write the single `md` or `json` report to stdout (diagnostics go to stderr)
-  - `--min-severity low|medium|high` — Filter reported findings
-  - `--fail-on low|medium|high` — Exit `1` if any finding meets or exceeds this severity (default: `high`)
-  - `--custom-rule RULE_ID` — Enable an installed custom rule by ID (repeatable)
-- `vibe-guard init [path]` — Create `vibeguard.toml` if absent (never overwrites an existing file).
-- `vibe-guard review [path]` (default `.`) — Compare the current working tree (staged, unstaged, and eligible untracked files) against the merge base with `--base <git-ref>` (default: `main`).
-  - `--base REF` — Branch, tag, or commit SHA (default: `main`)
-  - `--format md|json|both` (default: `md`)
-  - `--out DIR` (default: `.`, writes `vibe-guard-review.md` / `vibe-guard-review.json`)
-  - `--stdout` — Write the single `md` or `json` review report to stdout
-  - `--min-severity low|medium|high` — Filter reported findings
-  - `--fail-on low|medium|high` — Exit `1` only if any **new** finding meets or exceeds this severity (overrides `vibeguard.toml`; default: `high`)
-- `vibe-guard list-rules [--pack PACK] [--format text|json]` — List all registered rules.
-- `vibe-guard agent-guide <codex|claude|antigravity|generic>` — Print copy-ready agent instructions (print-only).
+| Command | Purpose |
+| --- | --- |
+| `vibe-guard scan [path]` | Scan the repository and report findings across applicable packs. |
+| `vibe-guard review [path] --base REF` | Compare the working tree against the merge base and classify findings as new, existing, or resolved. |
+| `vibe-guard init [path]` | Create `vibeguard.toml` if it is absent. |
+| `vibe-guard list-rules` | Show rules and their remediation guidance. |
+| `vibe-guard agent-guide TOOL` | Print instructions for a coding agent. |
 
-### Exit Codes
-
-- `0`: Gate passed (no findings—or for `review`, no **new** findings—at or above `--fail-on`).
-- `1`: Gate failed (findings—or for `review`, **new** findings—at or above `--fail-on`).
-- `2`: Configuration error (`vibeguard.toml`), missing git ref / shallow history without merge base, or invalid CLI usage.
+Scan and review support Markdown and versioned JSON. Use `--stdout` for terminal output or `--out DIR` for report files. Exit codes are `0` for a passing gate, `1` for findings at or above the configured threshold, and `2` for configuration, Git baseline, or usage errors. In review mode, only new findings count toward the gate.
 
 ## Configuration (`vibeguard.toml`)
 
@@ -94,37 +115,12 @@ disabled_rules = []       # e.g. ["DES001", "API006"]
 custom_rules = []         # installed custom rule IDs, e.g. ["CUSTOM001"]
 ```
 
-## Coding Agent Integration
+<details>
+<summary>Reproducible demo, rule reference, and limitations</summary>
 
-Print copy-ready instructions for your tool:
+## Reproducible demo
 
-- **Codex:** `vibe-guard agent-guide codex` → paste into `AGENTS.md`
-- **Claude Code:** `vibe-guard agent-guide claude` → paste into `CLAUDE.md`
-- **Antigravity:** `vibe-guard agent-guide antigravity` → paste into workspace/custom instructions
-- **Generic:** `vibe-guard agent-guide generic` → paste into any terminal-capable agent prompt
-
-All presets use the same command (`vibe-guard scan . --format json --stdout`) and ask the agent to confirm heuristic findings against source before editing.
-
-### Copy-Ready Changed-Code Review Snippet (Codex / Claude Code / Antigravity)
-
-Paste this into `AGENTS.md`, `CLAUDE.md`, or your agent's workspace instructions to gate changes against `main`:
-
-```markdown
-## Changed-Code Review (VibeGuard)
-
-After editing code, run:
-
-    vibe-guard review . --base main --format json --stdout
-
-1. Inspect all `"status": "new"` findings and confirm each one against the source code.
-2. Fix confirmed issues within the requested scope.
-3. Rerun `vibe-guard review . --base main --format json --stdout` and the project's relevant tests.
-4. Summarize any remaining findings and distinguish verified issues from heuristic signals (`"heuristic": true`).
-```
-
-## Reproducible Green → Red → Green Demo
-
-Run this in any disposable Git repository to see an existing high-severity backlog pass, a newly introduced `API005` finding fail, and a focused fix restore a passing gate:
+Run this in a Bash shell to create a disposable Git repository and see an existing high-severity backlog pass, a newly introduced `API005` finding fail, and a focused fix restore a passing gate:
 
 ```bash
 mkdir vibeguard-demo && cd vibeguard-demo
@@ -174,51 +170,7 @@ EOF
 # Rerun review -> PASS (exit 0, 0 new, original SEC002 backlog still visible)
 vibe-guard review . --base main --fail-on high
 ```
-
-## Interpreting Heuristic Findings
-
-Every built-in finding is marked `"heuristic": true` in JSON and `[heuristic]` in Markdown. VibeGuard uses regex and line-based static inspection (no AST or runtime execution), so findings are **signals to verify against the source**, not guaranteed proofs. Potential credential values are automatically redacted in finding text and diagnostics.
-
-## Example Scan Output
-
-```text
-vibe-guard scan: samples\bad-app
-Active packs: repo, js-ts, react, express
-Score: 0/100 | Total: 38 (high: 20, medium: 14, low: 4)
-------------------------------------------------------------
-AREA             HIGH    MED    LOW   TOTAL
-------------------------------------------------------------
-api_calls           1      7      1       9
-auth               14      1      0      15
-design              0      1      2       3
-security            5      2      0       7
-testing             0      3      1       4
-------------------------------------------------------------
-```
-
-## CI Gate (Copy-Paste for Consumer Repos)
-
-```yaml
-name: VibeGuard Check
-on: [pull_request]
-jobs:
-  vibeguard:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - run: pip install open-vibeguard
-      - run: vibe-guard scan . --fail-on high
-```
-
-## Custom Rule Authoring
-
-Custom rules must be **installed as a Python package** registering a `vibeguard.rules` entry point and **explicitly enabled** via `custom_rules` in `vibeguard.toml` or `--custom-rule`. Scanning a repository never imports `.py` files from the scanned target or installs dependencies automatically.
-
-See [examples/custom_rule_example/](examples/custom_rule_example/) for a complete minimal package using `CustomRule`.
-
+ 
 ## Rules Reference (23 Built-in Rules)
 
 - **Security (`SEC001`–`SEC006`):** Hardcoded secrets, `eval`/`new Function`, SQL string concatenation/interpolation, wildcard/bare CORS, disabled TLS verification, unignored `.env`
@@ -235,6 +187,24 @@ Run `vibe-guard list-rules` for full metadata and remediation guidance.
 - Non-standard auth middleware or repository layer names may cause false positives on `AUTH001` / `DES002`.
 - `TEST001` matches tests by filename stem (`foo.js` -> `foo.test.js`).
 - **Changed-code review matching:** `vibe-guard review` pairs baseline and working-tree findings by `(rule_id, canonical_path, line_snippet)` with a `(rule_id, canonical_path)` fallback. If a line is substantially rewritten *and* its file is renamed without Git rename detection (`git diff -M`), an existing finding may be classified as `resolved` + `new`. Shallow clones without the merge base cannot be reviewed until history is fetched (`fetch-depth: 0`).
+
+</details>
+
+## Contributing
+
+Clone the repository and install the development dependencies:
+
+```bash
+git clone https://github.com/Nifras7/vibeguard.git
+cd vibeguard
+python -m pip install -e ".[dev]"
+python -m pytest
+```
+
+Try the [custom rule example](examples/custom_rule_example/) to extend coverage, or open an [issue](https://github.com/Nifras7/vibeguard/issues) with a minimal sample if a check misses an issue or flags valid code. Custom rules are installed separately and explicitly enabled.
+
+<details>
+<summary>Maintainer release guide</summary>
 
 ## Releasing to PyPI (Maintainer Guide)
 
@@ -256,6 +226,8 @@ Publishing uses GitHub Actions Trusted Publishing via [.github/workflows/publish
    ```
    Project URL: https://pypi.org/project/open-vibeguard/
 
+</details>
+
 ## License
 
-Licensed under the [Apache License 2.0](LICENSE).
+[Apache License 2.0](LICENSE).
