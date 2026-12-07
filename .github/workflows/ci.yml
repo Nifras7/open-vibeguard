@@ -36,13 +36,14 @@ jobs:
         shell: bash
         run: |
           python -m venv .smoke-venv
-          if [ -f .smoke-venv/Scripts/activate ]; then
-            source .smoke-venv/Scripts/activate
+          if [ -d .smoke-venv/Scripts ]; then
+            VENV_BIN="$(cd .smoke-venv/Scripts && pwd)"
           else
-            source .smoke-venv/bin/activate
+            VENV_BIN="$(cd .smoke-venv/bin && pwd)"
           fi
-          pip install dist/*.whl
-          cd /tmp || cd "$RUNNER_TEMP"
+          export PATH="$VENV_BIN:$PATH"
+          python -m pip install dist/*.whl
+          cd "${RUNNER_TEMP:-/tmp}"
           vibe-guard --version
           vibe-guard list-rules
           vibe-guard agent-guide codex >/dev/null
