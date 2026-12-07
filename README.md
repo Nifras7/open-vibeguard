@@ -19,10 +19,12 @@ python -m build
 pip install dist/vibe_guard-0.1.0-py3-none-any.whl
 ```
 
-After registry publication, users will be able to install with:
+### Install from PyPI (available after the first successful upload)
 
 ```bash
-pip install vibe-guard
+pipx install vibe-guard
+vibe-guard --help
+vibe-guard scan .
 ```
 
 ### Run your first scan
@@ -234,6 +236,25 @@ Run `vibe-guard list-rules` for full metadata and remediation guidance.
 - `TEST001` matches tests by filename stem (`foo.js` -> `foo.test.js`).
 - **Changed-code review matching:** `vibe-guard review` pairs baseline and working-tree findings by `(rule_id, canonical_path, line_snippet)` with a `(rule_id, canonical_path)` fallback. If a line is substantially rewritten *and* its file is renamed without Git rename detection (`git diff -M`), an existing finding may be classified as `resolved` + `new`. Shallow clones without the merge base cannot be reviewed until history is fetched (`fetch-depth: 0`).
 
+## Releasing to PyPI (Maintainer Guide)
+
+Publishing uses GitHub Actions Trusted Publishing via [.github/workflows/publish.yml](.github/workflows/publish.yml) with no long-lived PyPI API tokens.
+
+1. **Create the pending PyPI Trusted Publisher** on PyPI (`Account -> Publishing -> Add a new pending publisher`):
+   - **PyPI project name:** `vibe-guard` (provisional; subject to availability at registration time)
+   - **GitHub owner:** `Nifras7`
+   - **GitHub repository:** `vibeguard`
+   - **Workflow filename:** `publish.yml`
+   - **GitHub environment:** `pypi`
+2. **Create the matching GitHub environment:** In GitHub (`Settings -> Environments -> New environment`), create an environment named `pypi` (optionally add required reviewers).
+3. **Publish release `v0.1.0`:** After CI checks pass on `main`, create and publish GitHub Release `v0.1.0` (matching `version = "0.1.0"` in `pyproject.toml`).
+4. **Verify upload & public install:** Confirm the `build` and `publish` jobs succeed in GitHub Actions, then smoke-test in a clean shell:
+   ```bash
+   pipx install vibe-guard
+   vibe-guard --help
+   vibe-guard scan .
+   ```
+
 ## License
 
-No `LICENSE` file is currently present in the repository. **Release decision for maintainer:** select and add an open-source license before publishing (recommended: `Apache-2.0`).
+Licensed under the [Apache License 2.0](LICENSE).
