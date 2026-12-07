@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "open-vibeguard"
-version = "0.1.0"
+version = "0.1.2"
 description = "Local-first static scanner and changed-code review gate for AI-assisted codebases"
 readme = "README.md"
 license = "Apache-2.0"

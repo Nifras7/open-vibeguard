@@ -4,7 +4,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/open-vibeguard)](https://pypi.org/project/open-vibeguard/)
 [![Python](https://img.shields.io/pypi/pyversions/open-vibeguard)](https://pypi.org/project/open-vibeguard/)
-[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](https://github.com/Nifras7/vibeguard/blob/main/LICENSE)
 
 VibeGuard is a local-first CLI that flags code quality, security, and testing issues. Scan a repository for an overview, or review a change against a Git baseline and fail CI when it introduces a finding above your chosen severity threshold. Built-in coverage focuses on JavaScript, TypeScript, React, and Express.
 
@@ -69,7 +69,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: python -m pip install open-vibeguard==0.1.0
+      - run: python -m pip install open-vibeguard==0.1.2
       - name: Review changes
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -201,14 +201,14 @@ python -m pip install -e ".[dev]"
 python -m pytest
 ```
 
-Try the [custom rule example](examples/custom_rule_example/) to extend coverage, or open an [issue](https://github.com/Nifras7/vibeguard/issues) with a minimal sample if a check misses an issue or flags valid code. Custom rules are installed separately and explicitly enabled.
+Try the [custom rule example](https://github.com/Nifras7/vibeguard/tree/main/examples/custom_rule_example) to extend coverage, or open an [issue](https://github.com/Nifras7/vibeguard/issues) with a minimal sample if a check misses an issue or flags valid code. Custom rules are installed separately and explicitly enabled.
 
 <details>
 <summary>Maintainer release guide</summary>
 
 ## Releasing to PyPI (Maintainer Guide)
 
-Publishing uses GitHub Actions Trusted Publishing via [.github/workflows/publish.yml](.github/workflows/publish.yml) with no long-lived PyPI API tokens.
+Publishing uses GitHub Actions Trusted Publishing via [.github/workflows/publish.yml](https://github.com/Nifras7/vibeguard/blob/main/.github/workflows/publish.yml) with no long-lived PyPI API tokens.
 
 1. **Create the pending PyPI Trusted Publisher** on PyPI (`Account -> Publishing -> Add a new pending publisher`):
    - **PyPI project name:** `open-vibeguard`
@@ -217,7 +217,7 @@ Publishing uses GitHub Actions Trusted Publishing via [.github/workflows/publish
    - **Workflow filename:** `publish.yml`
    - **GitHub environment:** `pypi`
 2. **Create the matching GitHub environment:** In GitHub (`Settings -> Environments -> New environment`), create an environment named `pypi` (optionally add required reviewers).
-3. **Publish release `v0.1.0`:** After CI checks pass on `main`, create and publish GitHub Release `v0.1.0` (matching `version = "0.1.0"` in `pyproject.toml`).
+3. **Publish release `v0.1.2`:** After CI checks pass on `main`, create and publish GitHub Release `v0.1.2` (matching `version = "0.1.2"` in `pyproject.toml`).
 4. **Verify upload & public install:** Confirm the `build` and `publish` jobs succeed in GitHub Actions, then smoke-test in a clean shell:
    ```bash
    pipx install open-vibeguard
@@ -230,4 +230,4 @@ Publishing uses GitHub Actions Trusted Publishing via [.github/workflows/publish
 
 ## License
 
-[Apache License 2.0](LICENSE).
+[Apache License 2.0](https://github.com/Nifras7/vibeguard/blob/main/LICENSE).
