@@ -9,7 +9,7 @@ def _write(root: Path, rel: str, content: str) -> Path:
     path = root / rel
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")
-    return path
+    return path 
 
 
 def test_test001_missing_test_file(tmp_path: Path) -> None:
