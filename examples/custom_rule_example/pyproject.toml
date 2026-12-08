@@ -7,7 +7,7 @@ name = "vg-custom-rules-example"
 version = "0.1.0"
 description = "Minimal example custom rule package for vibe-guard"
 requires-python = ">=3.11"
-dependencies = ["open-vibeguard>=0.1.0"]
+dependencies = ["open-vibeguard>=0.1.1"]
 
 [project.entry-points."vibeguard.rules"]
 no_todo_fixme = "vg_custom_rules:NO_TODO_RULE"

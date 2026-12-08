@@ -69,7 +69,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: python -m pip install open-vibeguard==0.1.2
+      - run: python -m pip install open-vibeguard==0.1.1
       - name: Review changes
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -217,7 +217,7 @@ Publishing uses GitHub Actions Trusted Publishing via [.github/workflows/publish
    - **Workflow filename:** `publish.yml`
    - **GitHub environment:** `pypi`
 2. **Create the matching GitHub environment:** In GitHub (`Settings -> Environments -> New environment`), create an environment named `pypi` (optionally add required reviewers).
-3. **Publish release `v0.1.2`:** After CI checks pass on `main`, create and publish GitHub Release `v0.1.2` (matching `version = "0.1.2"` in `pyproject.toml`).
+3. **Publish release `v0.1.1`:** After CI checks pass on `main`, create and publish GitHub Release `v0.1.1` (matching `version = "0.1.1"` in `pyproject.toml`).
 4. **Verify upload & public install:** Confirm the `build` and `publish` jobs succeed in GitHub Actions, then smoke-test in a clean shell:
    ```bash
    pipx install open-vibeguard
