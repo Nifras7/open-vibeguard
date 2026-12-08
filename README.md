@@ -15,7 +15,7 @@ VibeGuard is a local-first CLI that flags code quality, security, and testing is
 Requires Python 3.11+. Changed-code review also requires Git and access to the base ref.
 
 ```bash
-pipx install open-vibeguard
+pip install open-vibeguard
 vibe-guard scan . --stdout
 vibe-guard review . --base main --fail-on high --stdout
 ```
